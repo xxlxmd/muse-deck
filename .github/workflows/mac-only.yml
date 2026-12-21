@@ -1,0 +1,34 @@
+name: Mac Intel only
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: node scripts/fetch-wireproxy.mjs x86_64-apple-darwin
+      - run: node scripts/fetch-xray.mjs x86_64-apple-darwin
+      - name: Build Intel dmg
+        run: npx tauri build --target x86_64-apple-darwin --bundles dmg,app
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          find src-tauri/target/x86_64-apple-darwin/release/bundle -name "*.dmg" -exec ls -la {} \;
+          gh release upload "$tag" src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg --clobber || gh release create "$tag" src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg --title "Muse Deck ${tag} (macOS 13 Intel)"
